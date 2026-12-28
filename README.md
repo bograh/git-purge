@@ -1,12 +1,25 @@
 # git-purge
 
-Safely clear out the hundreds of dead local branches left behind after PRs merge.
+`git-purge` is a command-line tool for developers who use GitHub or GitLab and have a pile of old local branches left over from merged pull requests: it works out which ones are safe to delete and removes them, with undo.
 
-When a PR merges, GitHub/GitLab delete the remote branch, but your local copy
-lives forever. `git-purge` syncs a local SQLite database with your remotes and
-your forge, works out which branches are **dead on remote** and whether their
-work actually landed, and lets you delete them from an interactive picker.
-Every deletion can be undone.
+When a PR merges, the forge deletes the remote branch, but your local copy stays
+forever. `git-purge` checks each local branch against your remote, your base
+branch and your forge's pull requests, sorts them into *safe*, *needs review* and
+*keep*, and lets you delete them from an interactive picker.
+
+## What it can do
+
+- Finds local branches whose remote branch is gone
+- Recognises work that landed through a normal merge, a squash merge or a rebase merge
+- Checks GitHub and GitLab pull requests, including self-hosted instances and fork workflows
+- Flags branches with commits that never made it into their merged PR
+- Shows a picker with a preview of each branch's commits and diffstat
+- Filters to stale branches with no commits for a given time (`--older-than 6mo`)
+- Cleans every repository under a folder in one pass (`--all-repos ~/Code`)
+- Refuses to delete a branch that gained commits since the last scan
+- Undoes any purge with `git purge restore`
+- Runs non-interactively for scripts (`--yes`, `--json`)
+- Never touches remote branches
 
 ```
  git-purge   origin/main · GitHub · 214 branches            ● 131 safe  ● 9 review  ○ 74 kept
@@ -27,15 +40,9 @@ Every deletion can be undone.
  space toggle · s safe · r review · n none · / filter · h kept · q quit   enter delete 131
 ```
 
-## Install
-
-```sh
-go install github.com/bograh/git-purge@latest   # or: go build -o ~/.local/bin/git-purge .
-```
-
-Because the binary is named `git-purge`, it also works as `git purge`.
-
 ## Usage
+
+Run it inside any git repository:
 
 ```sh
 git purge                  # fetch --prune, classify, open the picker
@@ -46,11 +53,12 @@ git purge purge --dry-run --yes
 git purge restore --last   # undo the last purge
 git purge restore feat/x   # bring back one branch
 git purge history          # everything ever purged in this repo
+git purge version
 ```
 
 ### Stale branches
 
-Branches nobody touched in months are clutter even if they were never merged
+Branches nobody has touched in months are clutter even if they were never merged
 or never pushed. `--older-than` shows only branches whose last commit is older
 than the given age, and turns old `active`/`local` branches into **stale** ones
 you can pick (never preselected):
@@ -75,7 +83,7 @@ Repositories are found up to `--depth` levels deep (default 3). Nested repos,
 `node_modules`, `vendor` and hidden folders are skipped, and up to four repos
 sync in parallel. One purge across many repos is one undo step.
 
-### Picker
+### Picker keys
 
 | Key | Action |
 |-----|--------|
@@ -148,3 +156,65 @@ go test ./...
 The engine test builds a real repository with a bare remote and covers merge,
 squash-merge, rebase-merge, abandoned, partially-merged, active, local-only and
 protected branches, plus the compare-and-swap delete and restore.
+
+Releases are built by [GoReleaser](https://goreleaser.com) when a `v*` tag is
+pushed (`.github/workflows/release.yml`). To build every platform locally without
+publishing: `goreleaser release --snapshot --clean`.
+
+## Install
+
+### Requirements
+
+| Requirement | Needed for | Notes |
+|-------------|------------|-------|
+| git 2.23 or newer | everything | `git-purge` runs your installed `git` |
+| GitHub or GitLab token | optional: PR lookups | Without one, public repos are still looked up, but GitHub allows fewer requests. See [Configuration](#configuration) |
+| `curl` or `wget`, `tar`, `sha256sum` or `shasum` | the Linux / macOS install script | Preinstalled on most systems |
+| PowerShell 5.1 or newer | the Windows install script | Preinstalled on Windows 10 and 11 |
+| Go 1.27.1 or newer | only `go install` / building from source | |
+
+Prebuilt binaries cover Linux, macOS and Windows on amd64 and arm64.
+
+### 1. Install the binary
+
+**Linux and macOS**
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/bograh/git-purge/main/install.sh | sh
+```
+
+This installs to `~/.local/bin`. It verifies the download against the release's
+`checksums.txt`.
+
+**Windows (PowerShell)**
+
+```powershell
+irm https://raw.githubusercontent.com/bograh/git-purge/main/install.ps1 | iex
+```
+
+This installs to `%LOCALAPPDATA%\Programs\git-purge`, adds that folder to your
+user `PATH` and verifies the checksum.
+
+Both scripts accept `GIT_PURGE_VERSION` (for example `v0.2.0`) to pin a release,
+and `GIT_PURGE_INSTALL_DIR` to choose another folder.
+
+**With Go**
+
+```sh
+go install github.com/bograh/git-purge@latest   # or: go build -o ~/.local/bin/git-purge .
+```
+
+### 2. Make sure it is on your `PATH`
+
+The Linux / macOS script tells you if `~/.local/bin` is missing from your `PATH`.
+On Windows, open a new terminal so the updated `PATH` is picked up.
+
+### 3. Run it
+
+Because the binary is named `git-purge`, git also runs it as `git purge`:
+
+```sh
+cd your-repo
+git purge version
+git purge
+```

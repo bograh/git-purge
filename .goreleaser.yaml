@@ -1,0 +1,48 @@
+# GoReleaser config: https://goreleaser.com
+# Run locally without publishing: goreleaser release --snapshot --clean
+version: 2
+
+project_name: git-purge
+
+builds:
+  - id: git-purge
+    main: .
+    binary: git-purge
+    env:
+      - CGO_ENABLED=0 # modernc.org/sqlite is pure Go, so no C toolchain is needed
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X main.version={{ .Version }}
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
+
+archives:
+  - id: default
+    # Version-less names keep a stable URL under releases/latest/download/,
+    # which install.sh and install.ps1 rely on.
+    name_template: "{{ .ProjectName }}_{{ .Os }}_{{ .Arch }}"
+    formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    files:
+      - README.md
+
+checksum:
+  name_template: checksums.txt
+  algorithm: sha256
+
+changelog:
+  sort: asc
+  filters:
+    exclude:
+      - "^docs:"
+      - "^test:"
+      - "^chore:"
+      - "^Merge pull request"
+
+release:
+  extra_files:
+    - glob: ./install.sh
+    - glob: ./install.ps1
